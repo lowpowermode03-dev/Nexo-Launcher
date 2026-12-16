@@ -121,6 +121,7 @@ export function ServerHub({ onLaunchWisp }: { onLaunchWisp: () => void }) {
   const [address, setAddress] = useState("");
   const [error, setError] = useState("");
   const [wispEndpoint, setWispEndpoint] = useState("");
+  const [wispBundleUrl, setWispBundleUrl] = useState("");
   const [javaHost, setJavaHost] = useState("");
   const [javaPort, setJavaPort] = useState("25565");
   const [copied, setCopied] = useState(false);
@@ -132,8 +133,8 @@ export function ServerHub({ onLaunchWisp }: { onLaunchWisp: () => void }) {
       if (Array.isArray(parsed)) setServers(parsed.filter((item): item is ServerEntry => item && typeof item.id === "string" && typeof item.name === "string" && typeof item.address === "string"));
       const setup = localStorage.getItem(WISP_KEY);
       if (setup) {
-        const saved = JSON.parse(setup) as { endpoint?: string; host?: string; port?: string };
-        setWispEndpoint(saved.endpoint ?? ""); setJavaHost(saved.host ?? ""); setJavaPort(saved.port ?? "25565");
+        const saved = JSON.parse(setup) as { endpoint?: string; bundle?: string; host?: string; port?: string };
+        setWispEndpoint(saved.endpoint ?? ""); setWispBundleUrl(saved.bundle ?? ""); setJavaHost(saved.host ?? ""); setJavaPort(saved.port ?? "25565");
       }
     } catch { /* Use an empty local library when storage is unavailable. */ }
     setLoaded(true);
@@ -171,10 +172,18 @@ export function ServerHub({ onLaunchWisp }: { onLaunchWisp: () => void }) {
     if (!javaHost.trim() || !/^\d+$/.test(javaPort) || Number(javaPort) < 1 || Number(javaPort) > 65535) {
       setError("Enter a Java server host and a port from 1 to 65535."); return;
     }
-    const setup = { endpoint, host: javaHost.trim(), port: javaPort };
+    let bundle = "";
+    if (wispBundleUrl.trim()) {
+      try {
+        const parsed = new URL(wispBundleUrl.trim());
+        if (parsed.protocol !== "https:" || !parsed.hostname || parsed.username || parsed.password) throw new Error();
+        bundle = parsed.toString();
+      } catch { setError("The optional Wisp bundle must be a valid HTTPS URL from a source you trust."); return; }
+    }
+    const setup = { endpoint, bundle, host: javaHost.trim(), port: javaPort };
     localStorage.setItem(WISP_KEY, JSON.stringify(setup));
     try {
-      await navigator.clipboard.writeText(`Java server: ${setup.host}:${setup.port}\nWisp WebSocket: ${endpoint}`);
+      await navigator.clipboard.writeText(`Java server: ${setup.host}:${setup.port}\nWisp WebSocket: ${endpoint}${bundle ? `\nWisp injector bundle: ${bundle}` : ""}`);
       setCopied(true);
     } catch {
       setError("Clipboard access was blocked. Copy the endpoint and host from the fields instead.");
@@ -200,9 +209,10 @@ export function ServerHub({ onLaunchWisp }: { onLaunchWisp: () => void }) {
       <form className="wisp-form" onSubmit={copyWispDetails}>
         <label>Wisp WebSocket endpoint<input value={wispEndpoint} onChange={(event) => setWispEndpoint(event.target.value)} placeholder="wss://your-wisp-host.example/wisp/" required maxLength={240} /></label>
         <div className="wisp-target-row"><label>Java server host<input value={javaHost} onChange={(event) => setJavaHost(event.target.value)} placeholder="mc.example.net" required maxLength={253} /></label><label>Port<input type="number" min="1" max="65535" value={javaPort} onChange={(event) => setJavaPort(event.target.value)} required /></label></div>
+        <label className="wisp-bundle-input">Optional Wisp injection bundle<input value={wispBundleUrl} onChange={(event) => setWispBundleUrl(event.target.value)} placeholder="https://trusted-host.example/wisp-bundle.js" maxLength={500} /></label>
         <div className="wisp-actions"><button className="copy-setup-button" type="submit">{copied ? <Check size={15} /> : <ArrowDownToLine size={15} />}{copied ? "Copied connection details" : "Copy connection details"}</button><button className="launch-wisp-button" type="button" onClick={onLaunchWisp}>Launch WispCraft <ArrowRight size={15} /></button></div>
       </form>
-      <div className="wisp-notice"><CircleHelp size={15} /><span>Nexo does not inject code into third-party clients or host a public proxy. Wisp support is client-specific: use the WispCraft build, then enter the copied endpoint and Java target in its multiplayer/proxy settings. A proxy operator can see and relay your traffic—only use one you trust.</span></div>
+      <div className="wisp-notice"><CircleHelp size={15} /><span>When a separate asset host is configured, its launcher can add the saved server list and Wisp settings to supported clients; an optional bundle runs inside that isolated game origin. This is not compatible with every client, and Nexo does not host a public proxy. Only use Wisp endpoints and injector bundles you trust—they can relay or inspect connection traffic.</span></div>
     </div>
 
     {error && <div className="hub-error" role="alert"><X size={15} />{error}<button onClick={() => setError("")} aria-label="Dismiss"><X size={14} /></button></div>}

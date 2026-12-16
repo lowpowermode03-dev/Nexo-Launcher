@@ -8,6 +8,33 @@ import { PerformancePanel, ServerHub } from "@/app/components/ServerHub";
 const tabs = ["Discover", "Vanilla", "Clients", "Servers", "Performance", "Favorites"] as const;
 type Tab = typeof tabs[number];
 
+function buildDownloadHref(game: Game) {
+  const base = process.env.NEXT_PUBLIC_GAME_ASSET_BASE_URL?.trim();
+  if (!base) return `/api/download/${encodeURIComponent(game.id)}`;
+  const filePath = `${game.source}/${game.path}`.split("/").map(encodeURIComponent).join("/");
+  return `${base.replace(/\/+$/, "")}/${filePath}?download=1`;
+}
+
+function buildLaunchHref(game: Game) {
+  const params = new URLSearchParams();
+  try {
+    const rawServers = localStorage.getItem("nexo-server-monitor-v1");
+    const parsed: unknown = rawServers ? JSON.parse(rawServers) : [];
+    if (Array.isArray(parsed)) {
+      const servers = parsed.slice(0, 25).flatMap((item) => item && typeof item.name === "string" && typeof item.address === "string" ? [{ name: item.name.slice(0, 64), addr: item.address }] : []);
+      if (servers.length) params.set("servers", JSON.stringify(servers));
+    }
+    const rawWisp = localStorage.getItem("nexo-wisp-setup-v1");
+    if (rawWisp) {
+      const config = JSON.parse(rawWisp) as { endpoint?: string; bundle?: string };
+      if (config.endpoint) params.set("wisp", config.endpoint);
+      if (config.bundle) params.set("bundle", config.bundle);
+    }
+  } catch { /* Launch without optional local integrations if storage is unavailable. */ }
+  const query = params.toString();
+  return `/api/launch/${encodeURIComponent(game.id)}${query ? `?${query}` : ""}`;
+}
+
 function AppMark() {
   return <div className="brand-mark" aria-hidden="true"><span /><span /><span /><span /><span /><span /><span /></div>;
 }
@@ -120,9 +147,9 @@ export default function Home() {
       </section>
 
       {activeGame && <div className="player-overlay" role="dialog" aria-modal="true" aria-label={`Playing ${activeGame.title}`}>
-        <div className="player-topbar"><button className="player-brand" onClick={() => setActiveGame(null)}><AppMark /><span>nexo<span className="brand-dot">.</span></span></button><div className="player-title"><strong>{activeGame.title}</strong><span>{activeGame.version} · Hosted by GitHub</span></div><div className="player-actions"><a href={`/api/launch/${activeGame.id}`} target="_blank" rel="noreferrer" className="player-open"><ExternalLink size={15} /><span>Open in new tab</span></a><button className="player-close" onClick={() => setActiveGame(null)}><X size={18} /><span>Exit game</span></button></div></div>
-        <div className="player-stage"><div className="player-loading"><div className="loading-spinner" /><strong>Loading your world</strong><span>Large game files can take a moment to start.</span><a href={`/api/launch/${activeGame.id}`} target="_blank" rel="noreferrer">Taking too long? Open the game directly <ArrowRight size={13} /></a></div><iframe key={activeGame.id} src={`/api/launch/${activeGame.id}`} title={activeGame.title} allow="fullscreen; gamepad; autoplay" allowFullScreen onLoad={(event) => event.currentTarget.parentElement?.classList.add("player-loaded")} /></div>
-        <div className="player-foot"><div><Info size={14} /> Game files are served by the community repository. Nexo does not host game content.</div><button onClick={() => toggleFavorite(activeGame.id)}><Bookmark size={14} fill={favorites.includes(activeGame.id) ? "currentColor" : "none"} />{favorites.includes(activeGame.id) ? "Saved" : "Save to favorites"}</button></div>
+        <div className="player-topbar"><button className="player-brand" onClick={() => setActiveGame(null)}><AppMark /><span>nexo<span className="brand-dot">.</span></span></button><div className="player-title"><strong>{activeGame.title}</strong><span>{activeGame.version} · {process.env.NEXT_PUBLIC_GAME_ASSET_BASE_URL ? "self-hosted asset origin" : "community source"}</span></div><div className="player-actions"><a href={buildLaunchHref(activeGame)} target="_blank" rel="noreferrer" className="player-open"><ExternalLink size={15} /><span>Open in new tab</span></a><button className="player-close" onClick={() => setActiveGame(null)}><X size={18} /><span>Exit game</span></button></div></div>
+        <div className="player-stage"><div className="player-loading"><div className="loading-spinner" /><strong>Loading your world</strong><span>Large game files can take a moment to start.</span><a href={buildLaunchHref(activeGame)} target="_blank" rel="noreferrer">Taking too long? Open the game directly <ArrowRight size={13} /></a></div><iframe key={activeGame.id} src={buildLaunchHref(activeGame)} title={activeGame.title} allow="fullscreen; gamepad; autoplay" allowFullScreen onLoad={(event) => event.currentTarget.parentElement?.classList.add("player-loaded")} /></div>
+        <div className="player-foot"><div><Info size={14} />{process.env.NEXT_PUBLIC_GAME_ASSET_BASE_URL ? "Game files are served from your configured isolated asset origin." : "Game files currently use the community source; self-host by mirroring assets and setting the asset origin."}</div><button onClick={() => toggleFavorite(activeGame.id)}><Bookmark size={14} fill={favorites.includes(activeGame.id) ? "currentColor" : "none"} />{favorites.includes(activeGame.id) ? "Saved" : "Save to favorites"}</button></div>
       </div>}
     </main>
   );
@@ -131,6 +158,6 @@ export default function Home() {
 function GameCard({ game, index, isFavorite, onFavorite, onLaunch }: { game: Game; index: number; isFavorite: boolean; onFavorite: () => void; onLaunch: () => void }) {
   return <article className={`game-card ${index === 0 ? "card-featured" : ""}`} style={{ "--card-index": index } as React.CSSProperties}>
     <div className={`game-art art-${game.color}`}><div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" /><div className="game-emblem"><span>{game.icon}</span></div><span className="game-tag">{game.tag}</span><button className={`favorite-button ${isFavorite ? "is-favorite" : ""}`} onClick={onFavorite} aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}><Bookmark size={15} fill={isFavorite ? "currentColor" : "none"} /></button><div className="art-pixel pixel-a" /><div className="art-pixel pixel-b" /><div className="art-pixel pixel-c" /></div>
-    <div className="game-card-body"><div className="game-card-title"><div><h3>{game.title}</h3><span>{game.version}</span></div><span className="card-category">{game.category}</span></div><p>{game.description}</p><div className="game-card-bottom"><span className="source-chip"><span className={game.source === "all-of-eaglercraft" ? "source-dot dot-green" : "source-dot dot-blue"} />{game.source === "all-of-eaglercraft" ? "All of Eaglercraft" : "Versions archive"}{game.size ? ` · ${(game.size / 1024 / 1024).toFixed(0)} MB` : ""}</span><div className="card-actions"><a className="download-button" href={`/api/download/${game.id}`} aria-label={`Download ${game.title}`} title={`Download ${game.title}`}><Download size={14} /><span>Download</span></a><button className="play-button" onClick={onLaunch}>Play <ArrowRight size={15} /></button></div></div></div>
+    <div className="game-card-body"><div className="game-card-title"><div><h3>{game.title}</h3><span>{game.version}</span></div><span className="card-category">{game.category}</span></div><p>{game.description}</p><div className="game-card-bottom"><span className="source-chip"><span className={game.source === "all-of-eaglercraft" ? "source-dot dot-green" : "source-dot dot-blue"} />{game.source === "all-of-eaglercraft" ? "All of Eaglercraft" : "Versions archive"}{game.size ? ` · ${(game.size / 1024 / 1024).toFixed(0)} MB` : ""}</span><div className="card-actions"><a className="download-button" href={buildDownloadHref(game)} aria-label={`Download ${game.title}`} title={`Download ${game.title}`}><Download size={14} /><span>Download</span></a><button className="play-button" onClick={onLaunch}>Play <ArrowRight size={15} /></button></div></div></div>
   </article>;
 }

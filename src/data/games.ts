@@ -152,3 +152,18 @@ export function gameRawUrl(game: Game) {
   const path = game.path.split("/").map(encodeURIComponent).join("/");
   return `https://github.com/${owner}/raw/refs/heads/main/${path}`;
 }
+
+/**
+ * Self-hosted assets must live on a dedicated origin: game HTML is untrusted
+ * executable content and must not share Nexo's localStorage/security origin.
+ */
+export function gameAssetUrl(game: Game, appOrigin?: string) {
+  const configuredBase = process.env.NEXT_PUBLIC_GAME_ASSET_BASE_URL?.trim();
+  if (!configuredBase) return gameRawUrl(game);
+  const base = new URL(configuredBase);
+  if (appOrigin && base.origin === new URL(appOrigin).origin) {
+    throw new Error("Game assets must use a separate origin from the launcher.");
+  }
+  const filePath = `${game.source}/${game.path}`.split("/").map(encodeURIComponent).join("/");
+  return new URL(filePath, `${base.toString().replace(/\/$/, "")}/`).toString();
+}
