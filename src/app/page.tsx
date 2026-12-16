@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownUp, ArrowRight, Bookmark, ChevronDown, CircleHelp, Command, ExternalLink, Gamepad2, Gauge, Grid2X2, Heart, Info, Menu, RadioTower, Search, Settings2, ShieldCheck, Sparkles, X } from "lucide-react";
+import { ArrowDownUp, ArrowRight, Bookmark, ChevronDown, CircleHelp, Command, Download, ExternalLink, Gamepad2, Gauge, Grid2X2, Heart, Info, Menu, RadioTower, Search, Settings2, ShieldCheck, Sparkles, X } from "lucide-react";
 import { Game, games } from "@/data/games";
 import { PerformancePanel, ServerHub } from "@/app/components/ServerHub";
 
@@ -131,6 +131,6 @@ export default function Home() {
 function GameCard({ game, index, isFavorite, onFavorite, onLaunch }: { game: Game; index: number; isFavorite: boolean; onFavorite: () => void; onLaunch: () => void }) {
   return <article className={`game-card ${index === 0 ? "card-featured" : ""}`} style={{ "--card-index": index } as React.CSSProperties}>
     <div className={`game-art art-${game.color}`}><div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" /><div className="game-emblem"><span>{game.icon}</span></div><span className="game-tag">{game.tag}</span><button className={`favorite-button ${isFavorite ? "is-favorite" : ""}`} onClick={onFavorite} aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}><Bookmark size={15} fill={isFavorite ? "currentColor" : "none"} /></button><div className="art-pixel pixel-a" /><div className="art-pixel pixel-b" /><div className="art-pixel pixel-c" /></div>
-    <div className="game-card-body"><div className="game-card-title"><div><h3>{game.title}</h3><span>{game.version}</span></div><span className="card-category">{game.category}</span></div><p>{game.description}</p><div className="game-card-bottom"><span className="source-chip"><span className={game.source === "all-of-eaglercraft" ? "source-dot dot-green" : "source-dot dot-blue"} />{game.source === "all-of-eaglercraft" ? "All of Eaglercraft" : "Versions archive"}{game.size ? ` · ${(game.size / 1024 / 1024).toFixed(0)} MB` : ""}</span><button className="play-button" onClick={onLaunch}>Play <ArrowRight size={15} /></button></div></div>
+    <div className="game-card-body"><div className="game-card-title"><div><h3>{game.title}</h3><span>{game.version}</span></div><span className="card-category">{game.category}</span></div><p>{game.description}</p><div className="game-card-bottom"><span className="source-chip"><span className={game.source === "all-of-eaglercraft" ? "source-dot dot-green" : "source-dot dot-blue"} />{game.source === "all-of-eaglercraft" ? "All of Eaglercraft" : "Versions archive"}{game.size ? ` · ${(game.size / 1024 / 1024).toFixed(0)} MB` : ""}</span><div className="card-actions"><a className="download-button" href={`/api/download/${game.id}`} aria-label={`Download ${game.title}`} title={`Download ${game.title}`}><Download size={14} /><span>Download</span></a><button className="play-button" onClick={onLaunch}>Play <ArrowRight size={15} /></button></div></div></div>
   </article>;
 }
