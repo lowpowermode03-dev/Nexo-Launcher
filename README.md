@@ -18,7 +18,7 @@ Nexo catalogs standalone HTML builds from these community repositories:
 - [MilkdromedaStudios/all-of-eaglercraft](https://github.com/MilkdromedaStudios/all-of-eaglercraft)
 - [TheScrunkliest82/eaglercraft-versions](https://github.com/TheScrunkliest82/eaglercraft-versions)
 
-The full 275-file HTML build inventory is listed from the all-of-eaglercraft archive, including playable standalone 26.2 and 26.3 builds. Files are not bundled or mirrored in this app: builds open in the in-app player from their original GitHub raw URLs. Loading speed and availability depend on upstream hosting. Review source repositories and their terms before use.
+The catalog contains 293 builds, including playable standalone 26.2 and 26.3 clients. The full set is about 9.4 GB, so game binaries are intentionally not committed to this Git repository or included in a standard Vercel bundle. Play opens the source build in an isolated upstream origin. The Download action streams a single selected HTML file through the Nexo endpoint when the host permits; in restricted environments it falls back to the upstream file. This is not persistent mirroring: a truly self-hosted library needs a separate asset store/CDN and a separate origin for safe game isolation. Review source repositories and their terms before use.
 
 ## Production
 
