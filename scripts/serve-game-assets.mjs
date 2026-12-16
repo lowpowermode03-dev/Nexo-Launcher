@@ -24,8 +24,6 @@ function parseInjection(searchParams) {
   const serversRaw = searchParams.get("nexoServers");
   const wisp = searchParams.get("nexoWisp");
   const bundle = searchParams.get("nexoWispBundle");
-  if (!serversRaw && !wisp && !bundle) return "";
-
   let servers = [];
   if (serversRaw && serversRaw.length <= 7000) {
     try {
@@ -54,12 +52,14 @@ function parseInjection(searchParams) {
 
   const serversLiteral = escapeForScript(servers);
   const wispLiteral = escapeForScript(safeWisp);
-  const injection = `<script>(function(){
+  const gameIdLiteral = escapeForScript(searchParams.get("nexoGameId") || "");
+  const integrations = `<script>(function(){
 try{if(${wispLiteral})localStorage.setItem('wispcraft_wispurl',${wispLiteral})}catch(e){}
 var servers=${serversLiteral};function addServers(){var o=window.eaglercraftXOpts;if(!o)return false;var list=Array.isArray(o.servers)?o.servers:[];var seen=list.map(function(s){return s&&s.addr});servers.forEach(function(s){if(seen.indexOf(s.addr)<0){list.push(s);seen.push(s.addr)}});o.servers=list;return true}
 if(servers.length){if(!addServers()){var n=0,t=setInterval(function(){if(addServers()||++n>200)clearInterval(t)},50)}}
 })();</script>${safeBundle ? `<script src=${escapeForScript(safeBundle)}></script>` : ""}`;
-  return injection;
+  const offlineBootstrap = `<script>(function(){if(!('serviceWorker'in navigator)||!window.isSecureContext)return;var gameId=${gameIdLiteral};navigator.serviceWorker.addEventListener('message',function(e){if(e.data&&e.data.type==='NEXO_GAME_CACHED'&&window.parent!==window)window.parent.postMessage(e.data,'*')});navigator.serviceWorker.register('/nexo-offline-sw.js',{scope:'/'}).then(function(){return navigator.serviceWorker.ready}).then(function(){function cachePage(){var worker=navigator.serviceWorker.controller;if(!worker)return false;worker.postMessage({type:'CACHE_CURRENT_PAGE',url:location.href,gameId:gameId});return true}if(!cachePage())navigator.serviceWorker.addEventListener('controllerchange',cachePage,{once:true})}).catch(function(){})})();</script>`;
+  return integrations + offlineBootstrap;
 }
 
 function insertScriptStream(injection) {
@@ -90,6 +90,59 @@ function insertScriptStream(injection) {
   });
 }
 
+const offlineWorker = `const CACHE_NAME = "nexo-game-pages-v1";
+const MAX_PAGES = 3;
+function isGamePage(value) {
+  try {
+    const url = new URL(value);
+    return url.origin === self.location.origin && /^\\/(all-of-eaglercraft|eaglercraft-versions)\\//.test(url.pathname) && url.pathname.toLowerCase().endsWith(".html");
+  } catch { return false; }
+}
+async function storePage(request, response) {
+  if (!response.ok || !(response.headers.get("content-type") || "").includes("text/html")) return false;
+  const cache = await caches.open(CACHE_NAME);
+  try { await cache.put(request, response.clone()); }
+  catch {
+    const keys = await cache.keys();
+    if (keys.length) await cache.delete(keys[0]);
+    await cache.put(request, response.clone());
+  }
+  const keys = await cache.keys();
+  while (keys.length > MAX_PAGES) await cache.delete(keys.shift());
+  return true;
+}
+self.addEventListener("install", event => event.waitUntil(self.skipWaiting()));
+self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET" || request.mode !== "navigate" || !isGamePage(request.url)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    try {
+      const response = await fetch(request);
+      await storePage(request, response);
+      return response;
+    } catch {
+      return new Response("This game has not been cached on this device yet. Connect once and open it in Nexo to prepare offline play.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+    }
+  })());
+});
+self.addEventListener("message", event => {
+  const data = event.data;
+  if (!data || data.type !== "CACHE_CURRENT_PAGE" || typeof data.url !== "string" || !isGamePage(data.url)) return;
+  event.waitUntil((async () => {
+    try {
+      const url = new URL(data.url);
+      const request = new Request(url, { method: "GET", credentials: "same-origin", cache: "reload" });
+      const response = await fetch(request);
+      const saved = await storePage(request, response);
+      if (saved && event.source && "postMessage" in event.source) event.source.postMessage({ type: "NEXO_GAME_CACHED", gameId: typeof data.gameId === "string" ? data.gameId : "", cachedAt: Date.now() });
+    } catch { /* Offline cache is best-effort and must never block the running game. */ }
+  })());
+});`;
+
 const server = createServer(async (request, response) => {
   if (request.method === "OPTIONS") {
     response.writeHead(204, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS" });
@@ -102,6 +155,11 @@ const server = createServer(async (request, response) => {
   let requestUrl;
   try { requestUrl = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`); }
   catch { response.writeHead(400); response.end("Bad URL"); return; }
+  if (requestUrl.pathname === "/nexo-offline-sw.js") {
+    response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-cache", "Service-Worker-Allowed": "/", "X-Content-Type-Options": "nosniff" });
+    response.end(request.method === "HEAD" ? undefined : offlineWorker);
+    return;
+  }
   let segments;
   try { segments = requestUrl.pathname.split("/").filter(Boolean).map(decodeURIComponent); }
   catch { response.writeHead(400); response.end("Bad path"); return; }
@@ -123,12 +181,7 @@ const server = createServer(async (request, response) => {
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "public, max-age=31536000, immutable",
   };
-  if (requestUrl.searchParams.get("download") === "1") {
-    const filename = segments.at(-1).replace(/[\r\n"\\]/g, "_");
-    headers["Content-Disposition"] = `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`;
-    headers["Content-Type"] = "application/octet-stream";
-  }
-  const injection = extension === ".html" && requestUrl.searchParams.get("download") !== "1" ? parseInjection(requestUrl.searchParams) : "";
+  const injection = extension === ".html" ? parseInjection(requestUrl.searchParams) : "";
   if (!injection) headers["Content-Length"] = stat.size;
   if (request.method === "HEAD") { response.writeHead(200, headers); response.end(); return; }
   response.writeHead(200, headers);
