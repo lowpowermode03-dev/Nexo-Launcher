@@ -31,6 +31,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   // The static game host injects these optional settings into supported clients.
   // Never pass launcher data to upstream game mirrors when self-hosting is off.
   if (process.env.NEXT_PUBLIC_GAME_ASSET_BASE_URL) {
+    destination.searchParams.set("nexoGameId", game.id);
     const params = new URL(request.url).searchParams;
     const rawServers = params.get("servers");
     if (rawServers && rawServers.length <= 7000) {

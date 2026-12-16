@@ -1,6 +1,6 @@
 # Nexo Launcher
 
-A Next.js browser launcher for community Eaglercraft builds. Browse the full catalog, search clients and versions, save favorites locally, monitor Eaglercraft server pings, prepare Wisp settings, and download individual builds.
+A mobile-friendly Next.js launcher for community Eaglercraft builds. Browse and launch games in the app, save favorites, monitor Eaglercraft servers, configure compatible Wisp clients, and prepare a small set of games for offline use without asking players to download files manually.
 
 ## Run locally
 
@@ -9,33 +9,34 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000. Service workers require HTTPS in production (localhost is permitted for development).
 
-## Self-hosting the game files
+## Offline and iPhone support
 
-The catalog is about **9.4 GB** across 291 standalone HTML builds. Large binaries are intentionally not committed to Git or bundled into the Next.js deployment. Only mirror builds you have permission to host; check the upstream terms first. The mirror script puts selected files into an ignored `game-assets/` directory using the layout `<source>/<path>`:
+Nexo caches its launcher shell, catalog page, and loaded app assets as you use it. On iPhone, open the site in Safari while online, use **Share → Add to Home Screen**, then open games online once to let the dedicated game host cache them automatically. There is no per-game download control and Nexo does not cache the entire catalog on a phone.
+
+Offline game copies require a dedicated, HTTPS **game asset origin** configured with `NEXT_PUBLIC_GAME_ASSET_BASE_URL`. The launcher and game files must stay on separate origins because community game HTML is executable third-party content. Launching a game from the configured Nexo asset server injects a small service-worker bootstrap; that origin keeps up to three recently launched HTML game pages in Cache Storage. Only cache builds you have permission to host.
+
+The archive is about **9.4 GB** across 291 standalone HTML builds. Do not mirror the whole archive unless you have the rights, storage, and bandwidth. Mirror selected builds to the ignored `game-assets/` folder:
 
 ```bash
-# Mirror only one client first
+npm run assets:mirror -- --list
 npm run assets:mirror -- --id eagler26-3
-
-# Or mirror the whole ~9.4 GB library (requires ample disk and bandwidth)
-npm run assets:mirror -- --all --confirm-large
 ```
 
-Serve that folder from a dedicated static host, separate from the Nexo app origin. For a simple self-hosted test server:
+Set `NEXT_PUBLIC_GAME_ASSET_BASE_URL` in `.env.local` to the HTTPS root of the dedicated asset host (for example `https://games.example.net`). The supplied asset server serves the selected files, adds compatible server/Wisp settings, and serves the offline service worker:
 
 ```bash
 npm run assets:serve
 ```
 
-The asset server listens on `0.0.0.0:8787`. For production, put it behind HTTPS on a separate host, copy `.env.example` to `.env.local`, and set `NEXT_PUBLIC_GAME_ASSET_BASE_URL` to the **asset host root** (for example `https://games.example.net`). The asset host must serve paths like `/all-of-eaglercraft/builds/Eaglercraft%2026.3.html` and `/eaglercraft-versions/Minecraft%201.5.2.html`.
+It listens on `0.0.0.0:8787` by default. Put it behind HTTPS on its own hostname for production; a generic static host must implement the same HTML bootstrap and `/nexo-offline-sw.js` endpoint for game caching to work. The asset host serves paths like `/all-of-eaglercraft/builds/Eaglercraft%2026.3.html`.
 
-Game HTML is executable third-party content; keeping it on a separate origin prevents it from sharing Nexo's local storage and app origin. If no asset base URL is configured, gameplay falls back to the upstream source repositories. Downloads use the configured host when present.
+**iOS storage is best-effort, not a permanent install guarantee.** Safari/PWA storage can be cleared or evicted under device storage pressure; Private Browsing is unsuitable for persistent caching. The Offline panel records recently confirmed game cache events, but cannot guarantee iOS still retains those bytes. Test by opening Nexo and the game once online, then try Airplane Mode. Multiplayer, server monitoring, and Wisp connections still need internet. Local single-player availability depends on the client itself.
 
 ## Servers and Wisp
 
-The server monitor stores WSS addresses in this browser and reports Eaglercraft MOTD/player/ping responses. The self-hosted asset server can add saved servers to compatible clients that expose `window.eaglercraftXOpts`. Wisp settings can set the `wispcraft_wispurl` value and optionally load a user-provided HTTPS injector bundle inside the isolated game origin. Client compatibility varies; only configure bundles and proxies you trust. Nexo does not operate a public Wisp proxy.
+The server monitor stores WSS addresses in this browser and reports Eaglercraft MOTD/player/ping responses. The asset server can inject saved servers into compatible clients exposing `window.eaglercraftXOpts`. Wisp settings can set `wispcraft_wispurl` and optionally load a user-provided HTTPS injector bundle inside the isolated game origin. Compatibility varies; only configure bundles and proxies you trust. Nexo does not operate a public Wisp proxy.
 
 ## WebGPU note
 

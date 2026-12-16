@@ -1,0 +1,11 @@
+{
+  "id": "/",
+  "name": "Nexo Launcher",
+  "short_name": "Nexo",
+  "description": "Browse and launch Eaglercraft builds, including games prepared for offline play.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f8f6",
+  "theme_color": "#1d3a2e"
+}
